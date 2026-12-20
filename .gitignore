@@ -32,6 +32,7 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
+/docs/INTERVIEW_PREPARATION.md
 
 # Symbolication related
 app.*.symbols

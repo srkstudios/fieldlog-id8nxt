@@ -22,4 +22,4 @@ An agent opens today’s visits, taps Log visit, enters a shop name, outcome and
 | Reconnect or concurrent triggers | Drain pending visits once without overlapping uploads |
 | New local day | Hide prior days from the list and keep their pending visits eligible |
 
-Run format, analysis, tests and a debug APK build. Exercise the flow on Android. Document setup, results, trade-offs and interview notes. Review files before any public release.
+Run format, analysis, tests and a debug APK build. Exercise the flow on Android. Document setup, results and trade-offs. Review files before any public release.
