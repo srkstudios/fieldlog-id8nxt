@@ -131,8 +131,7 @@ class VisitController extends Notifier<VisitState> {
     _error = null;
     _publish();
     try {
-      await _repo.sync();
-      await _read();
+      await _repo.sync(onAcknowledged: _read);
     } on VisitUploadException {
       await _read();
       _error = 'Sync failed. Your visits are safe on this phone.';

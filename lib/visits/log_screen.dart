@@ -29,8 +29,23 @@ class _LogScreenState extends ConsumerState<LogScreen> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_form.currentState!.validate()) return;
+    if (_saving) return;
     FocusScope.of(context).unfocus();
+    final invalid = _form.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      final first = invalid.first;
+      // Wait for the error message to be laid out before scrolling to it.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (first.mounted) {
+          Scrollable.ensureVisible(
+            first.context,
+            alignment: 0.5,
+            duration: const Duration(milliseconds: 200),
+          );
+        }
+      });
+      return;
+    }
     setState(() {
       _saving = true;
       _failed = false;
@@ -72,59 +87,69 @@ class _LogScreenState extends ConsumerState<LogScreen> {
               child: Form(
                 key: _form,
                 autovalidateMode: AutovalidateMode.onUserInteractionIfError,
-                child: ListView(
+                // Keep all three fields mounted so validation includes offscreen input.
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(20),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
-                  children: [
-                    _field('Shop name', 'Enter shop name', _shop),
-                    _field(
-                      'Outcome',
-                      'e.g. Order placed or shop closed',
-                      _outcome,
-                    ),
-                    _field(
-                      'Note',
-                      'Add details for your next visit',
-                      _note,
-                      optional: true,
-                    ),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          offline
-                              ? Icons.cloud_off_outlined
-                              : Icons.offline_pin_outlined,
-                          color: pine,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _field(
+                        'Shop name',
+                        'Enter shop name',
+                        _shop,
+                        requiredMessage: 'Enter a shop name',
+                      ),
+                      _field(
+                        'Outcome',
+                        'e.g. Order placed or shop closed',
+                        _outcome,
+                        requiredMessage: 'Enter an outcome',
+                      ),
+                      _field(
+                        'Note',
+                        'Add details for your next visit',
+                        _note,
+                        requiredMessage: null,
+                      ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
                             offline
-                                ? 'Offline. This visit will sync when you reconnect.'
-                                : 'Saved on this phone first, even without signal.',
-                            style: const TextStyle(color: muted),
+                                ? Icons.cloud_off_outlined
+                                : Icons.offline_pin_outlined,
+                            color: pine,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              offline
+                                  ? 'Offline. This visit will sync when you reconnect.'
+                                  : 'Saved on this phone first, even without signal.',
+                              style: const TextStyle(color: muted),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_failed)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 16),
+                          child: Text(
+                            'Couldn’t save on this phone. Check available storage and try again.',
+                            style: TextStyle(color: Color(0xFF9D3026)),
                           ),
                         ),
-                      ],
-                    ),
-                    if (_failed)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 16),
-                        child: Text(
-                          'Couldn’t save on this phone. Check available storage and try again.',
-                          style: TextStyle(color: Color(0xFF9D3026)),
-                        ),
+                      const SizedBox(height: 28),
+                      FilledButton.icon(
+                        onPressed: _saving ? null : _save,
+                        icon: const Icon(Icons.check_rounded),
+                        label: Text(_saving ? 'Saving…' : 'Save visit'),
                       ),
-                    const SizedBox(height: 28),
-                    FilledButton.icon(
-                      onPressed: _saving ? null : _save,
-                      icon: const Icon(Icons.check_rounded),
-                      label: Text(_saving ? 'Saving…' : 'Save visit'),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -138,50 +163,52 @@ class _LogScreenState extends ConsumerState<LogScreen> {
     String label,
     String hint,
     TextEditingController controller, {
-    bool optional = false,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 24),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text.rich(
-          TextSpan(
-            text: label,
-            children: [
-              if (optional)
-                const TextSpan(
-                  text: '  (optional)',
-                  style: TextStyle(
-                    color: muted,
-                    fontSize: 14,
-                    fontWeight: FontWeight.normal,
+    required String? requiredMessage,
+  }) {
+    final optional = requiredMessage == null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text.rich(
+            TextSpan(
+              text: label,
+              children: [
+                if (optional)
+                  const TextSpan(
+                    text: '  (optional)',
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 14,
+                      fontWeight: FontWeight.normal,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
           ),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        Semantics(
-          label: label,
-          child: TextFormField(
-            controller: controller,
-            enabled: !_saving,
-            decoration: InputDecoration(hintText: hint),
-            textCapitalization: controller == _shop
-                ? TextCapitalization.words
-                : TextCapitalization.sentences,
-            textInputAction: optional
-                ? TextInputAction.newline
-                : TextInputAction.next,
-            minLines: optional ? 4 : 1,
-            maxLines: optional ? 8 : 1,
-            validator: (value) => !optional && (value ?? '').trim().isEmpty
-                ? 'Enter ${label == 'Outcome' ? 'an outcome' : 'a shop name'}'
-                : null,
+          const SizedBox(height: 8),
+          Semantics(
+            label: label,
+            child: TextFormField(
+              controller: controller,
+              enabled: !_saving,
+              decoration: InputDecoration(hintText: hint),
+              textCapitalization: controller == _shop
+                  ? TextCapitalization.words
+                  : TextCapitalization.sentences,
+              textInputAction: optional
+                  ? TextInputAction.newline
+                  : TextInputAction.next,
+              minLines: optional ? 4 : 1,
+              maxLines: optional ? 8 : 1,
+              validator: (value) =>
+                  (value ?? '').trim().isEmpty ? requiredMessage : null,
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }

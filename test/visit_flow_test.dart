@@ -38,7 +38,7 @@ class MemoryStore implements VisitStore {
       rows.where((row) => row.syncedAt == null).toList();
   @override
   Future<VisitLog> read(DateTime now) async => (
-    today: rows.toList(),
+    today: rows.where((r) => DateUtils.isSameDay(r.createdAt, now)).toList(),
     pending: (await pending()).length,
     lastSync: rows.lastOrNull?.syncedAt,
   );
@@ -77,12 +77,12 @@ void main() {
     await result;
   });
 
-  Future<void> start(WidgetTester tester) async {
+  Future<void> start(WidgetTester tester, {bool failNext = false}) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           repositoryProvider.overrideWithValue(
-            VisitRepository(store, StubEndpoint(failNext: true).put),
+            VisitRepository(store, StubEndpoint(failNext: failNext).put),
           ),
           connectionProvider.overrideWithValue(network),
         ],
@@ -92,6 +92,80 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await tester.pumpAndSettle();
   }
+
+  for (final scale in [1.5, 2.0]) {
+    testWidgets('landscape at ${scale}x keeps offscreen fields required', (
+      tester,
+    ) async {
+      await start(tester);
+      tester.view.physicalSize = const Size(740, 360);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Log visit'));
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(1), 'Closed');
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -1200));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save visit'));
+      await tester.pumpAndSettle();
+      expect(store.rows, isEmpty);
+      expect(find.text('Enter a shop name').hitTestable(), findsOneWidget);
+      expect(find.text('Closed'), findsOneWidget);
+    });
+  }
+
+  testWidgets(
+    'a visit changes to synced while the next upload is in progress',
+    (tester) async {
+      await store.insert(Visit.create('Market', 'Closed', ''));
+      await store.insert(Visit.create('Bakery', 'Follow up', ''));
+      await start(tester);
+      network.reconnect();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(store.rows.first.syncedAt, isNotNull);
+      expect(store.rows.last.syncedAt, isNull);
+      expect(find.text('Syncing visits…'), findsOneWidget);
+      expect(find.text('Synced'), findsOneWidget);
+      expect(find.text('Pending'), findsOneWidget);
+      expect(find.text('2 visits  ·  1 pending'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Synced'), findsNWidgets(2));
+      expect(find.text('2 visits  ·  0 pending'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'earlier pending visits are separate from today and clear on reconnect',
+    (tester) async {
+      final now = DateTime.now();
+      await store.insert(
+        Visit(
+          id: 'old',
+          shop: 'Yesterday',
+          outcome: 'Closed',
+          note: '',
+          createdAt: DateTime(now.year, now.month, now.day - 1),
+        ),
+      );
+      await start(tester);
+      expect(find.text('Yesterday'), findsNothing);
+      expect(find.text('0 visits  ·  0 pending'), findsOneWidget);
+      expect(find.text('1 pending from earlier days'), findsOneWidget);
+      network.reconnect();
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(store.rows.single.syncedAt, isNotNull);
+      expect(find.text('1 pending from earlier days'), findsNothing);
+      expect(find.text('0 visits  ·  0 pending'), findsOneWidget);
+    },
+  );
 
   testWidgets('offline entry, validation and safe retry after a full disk', (
     tester,
@@ -130,7 +204,7 @@ void main() {
     'offline startup, auto sync on reconnect, failed stub and manual retry',
     (tester) async {
       await store.insert(Visit.create('Deli', 'Closed', ''));
-      await start(tester);
+      await start(tester, failNext: true);
       expect(find.text('Deli'), findsOneWidget);
       expect(find.text('Pending'), findsOneWidget);
       network.reconnect();

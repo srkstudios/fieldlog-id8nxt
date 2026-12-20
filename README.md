@@ -44,7 +44,7 @@ The local stub rejects the first upload in that process. Tap **Retry** or wait f
 | [VisitRepository](lib/visits/visit_repository.dart) | Coordinate local saves and a single upload loop with an eight-second timeout per request |
 | [VisitStore](lib/visits/visit_store.dart) | SQLite schema, ordered queries and durable acknowledgement timestamps |
 
-**Local first.** Saving commits one SQLite row before returning to the list. A failed local write keeps the form open. The list reads the current local calendar day, newest first. The pending count covers every day so yesterday’s unsent visits stay visible in the queue count.
+**Local first.** Saving commits one SQLite row before returning to the list. A failed local write keeps the form open. The list and its counts cover the current local calendar day, newest first. If visits from earlier days are still pending, the summary shows their count separately. Each badge and count updates as soon as SQLite records an acknowledgement.
 
 **Recovery.** A null acknowledgement timestamp doubles as a durable queue entry. The app checks for work at launch, after a save, on resume, on a connection change, on manual refresh and every 30 seconds while work remains and the app is running. Connectivity is a hint. A timeout or rejection leaves the visit pending and stops that batch. The next run skips acknowledged rows. A new visit can be saved during sync.
 
@@ -62,7 +62,7 @@ flutter build apk --debug
 
 [Repository tests](test/visit_repository_test.dart) reopen a real temporary SQLite file using sqflite_common_ffi. They exercise retry identity, timeouts, overlapping triggers, saves during upload and date boundaries. [Widget tests](test/visit_flow_test.dart) cover loading, empty and offline startup, validation, failed storage, a dropped signal, reconnect and manual retry.
 
-All seven tests passed and Flutter analysis reported no issues. The debug APK was installed on an Android 16 emulator. A visit saved in airplane mode survived a force-stop and cold start. Reconnecting changed the same visit to **Synced**. The iOS target has not been built or tested.
+All 11 tests passed, including landscape validation at 150% and 200% text size, per-visit progress during a batch and pending work across midnight. Flutter analysis reported no issues. On an Android 16 emulator, a visit saved in airplane mode survived a force-stop and cold start. Reconnecting changed the same visit to **Synced**. The iOS target has not been built or tested.
 
 ## Decisions and limits
 

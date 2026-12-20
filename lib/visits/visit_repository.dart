@@ -46,10 +46,10 @@ class VisitRepository {
   Future<void>? _active;
 
   // Re-read after each batch to pick up visits saved mid-upload.
-  Future<void> sync() =>
-      _active ??= _drain().whenComplete(() => _active = null);
+  Future<void> sync({Future<void> Function()? onAcknowledged}) =>
+      _active ??= _drain(onAcknowledged).whenComplete(() => _active = null);
 
-  Future<void> _drain() async {
+  Future<void> _drain(Future<void> Function()? onAcknowledged) async {
     while (true) {
       final visits = await store.pending();
       if (visits.isEmpty) return;
@@ -61,6 +61,7 @@ class VisitRepository {
           throw const VisitUploadException();
         }
         await store.acknowledge(visit.id);
+        await onAcknowledged?.call();
       }
     }
   }

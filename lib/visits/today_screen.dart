@@ -189,6 +189,10 @@ class _Summary extends StatelessWidget {
       true => 'Ready to sync',
     };
     final count = log.today.length;
+    final todayPending = log.today
+        .where((visit) => visit.syncedAt == null)
+        .length;
+    final earlierPending = log.pending - todayPending;
     return Container(
       decoration: BoxDecoration(
         color: pine,
@@ -212,13 +216,18 @@ class _Summary extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$count ${count == 1 ? "visit" : "visits"}  ·  ${log.pending} pending',
+                  '$count ${count == 1 ? "visit" : "visits"}  ·  $todayPending pending',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+                if (earlierPending > 0)
+                  Text(
+                    '$earlierPending pending from earlier days',
+                    style: const TextStyle(color: Colors.white),
+                  ),
                 const SizedBox(height: 3),
                 Text(subtitle, style: const TextStyle(color: mint)),
               ],
